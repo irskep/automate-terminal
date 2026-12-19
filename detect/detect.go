@@ -51,6 +51,7 @@ func overrideMap(runner *exec.Runner, as *exec.AppleScript) map[string]terminal.
 		"terminal.app": &terminal.TerminalApp{AppleScript: as, Runner: runner},
 		"ghostty":      &terminal.Ghostty{AppleScript: as, Runner: runner},
 		"tmux":         &terminal.Tmux{Runner: runner},
+		"rex":          &terminal.Rex{Runner: runner},
 		"wezterm":      &terminal.WezTerm{Runner: runner},
 		"kitty":        &terminal.Kitty{Runner: runner},
 		"guake":        &terminal.Guake{Runner: runner},
@@ -64,6 +65,7 @@ func allTerminals(runner *exec.Runner, as *exec.AppleScript) []terminal.Terminal
 	return []terminal.Terminal{
 		// tmux first: it nests inside any other terminal.
 		&terminal.Tmux{Runner: runner},
+		&terminal.Rex{Runner: runner},
 		// Guake sets GUAKE_TAB_UUID which is very specific.
 		&terminal.Guake{Runner: runner},
 		&terminal.WezTerm{Runner: runner},

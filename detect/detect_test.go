@@ -61,7 +61,7 @@ func TestDetect_OverrideUnknownFallsThrough(t *testing.T) {
 func TestDetect_UnsupportedReturnsNil(t *testing.T) {
 	// Clear all terminal env vars to force unsupported.
 	vars := []string{
-		"AUTOMATE_TERMINAL_OVERRIDE", "TMUX", "GUAKE_TAB_UUID",
+		"AUTOMATE_TERMINAL_OVERRIDE", "TMUX", "GUAKE_TAB_UUID", "REX_BLOCK",
 		"WEZTERM_PANE", "KITTY_WINDOW_ID", "TERM_PROGRAM",
 		"ITERM_SESSION_ID", "CURSOR_TRACE_ID",
 	}
@@ -81,4 +81,28 @@ func TestDetect_UnsupportedReturnsNil(t *testing.T) {
 	if term != nil {
 		t.Errorf("expected nil for unsupported terminal, got %s", term.DisplayName())
 	}
+}
+
+func TestRexDetection(t *testing.T) {
+	runner := &exec.Runner{}
+	t.Setenv("AUTOMATE_TERMINAL_OVERRIDE", "")
+	t.Setenv("TERM_PROGRAM", "iTerm.app")
+	t.Setenv("REX_BLOCK", "block-current")
+	t.Setenv("TMUX", "")
+	t.Setenv("PATH", t.TempDir())
+	if err := os.WriteFile(os.Getenv("PATH")+"/rex", []byte("#!/bin/sh\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		got := Detect(runner)
+		if got == nil || got.DisplayName() != want {
+			t.Fatalf("got %T, want %s", got, want)
+		}
+	}
+	check("Rex")
+	t.Setenv("TMUX", "nested")
+	check("tmux")
+	t.Setenv("AUTOMATE_TERMINAL_OVERRIDE", "REX")
+	check("Rex")
 }

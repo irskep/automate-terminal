@@ -1,6 +1,6 @@
 # automate-terminal
 
-Automate opening of new tabs and windows in terminal programs. Currently supports iTerm2, Terminal.app, Ghostty, Guake, tmux, WezTerm, Kitty, Cursor, and Visual Studio Code.
+Automate opening of new tabs and windows in terminal programs. Currently supports iTerm2, Terminal.app, Ghostty, Rex, Guake, tmux, WezTerm, Kitty, Cursor, and Visual Studio Code.
 
 automate-terminal is a best-effort project. Some terminals do not support automation at all! It's also intended to be used as a component in other tools, so it errs on the side of strictness over fallbacks. See the command reference for specifics.
 
@@ -29,7 +29,8 @@ For Guake terminal support on Linux, make sure the `gdbus` CLI from GLib/GIO is 
 | ------------ | -------------- | ---------------- | ------------ | --------------------- | ------------- | -------------- | --------------------- |
 | iTerm2       | macOS          | ✅               | ✅           | ✅                    | ✅            | ✅             | ✅                    |
 | Terminal.app | macOS          | ✅               | ❌           | ✅                    | ✅            | ✅             | ✅                    |
-| Ghostty      | macOS          | ✅               | ❌           | ❌                    | ❌            | ✅             | ✅                    |
+| Ghostty 1.3+ | macOS          | ✅               | ✅           | ✅                    | ✅            | ✅             | ✅                    |
+| Rex          | Rex CLI        | Tabs only        | ❌           | ❌                    | ❌            | ✅             | ✅                    |
 | Guake        | Linux          | ⚠️ (tabs only)   | ✅           | ✅                    | ✅            | ✅             | ✅                    |
 | tmux         | Cross-platform | ✅               | ✅           | ✅                    | ✅            | ✅             | ✅                    |
 | WezTerm      | Cross-platform | ✅               | ✅           | ✅                    | ✅            | ✅             | ✅                    |
@@ -80,7 +81,9 @@ Within terminal emulators, a _session_ is, for the purposes of this project, one
 
 In **many different ways**, which is why this problem is complex enough to warrant a library! The ability to open a new tab or window, or switch to a specific existing session based on some criteria, is not standardized _at all_ among terminal emulators. The spread of what is possible for a given terminal emulator is incredibly wide, as shown by the table at the top of this README.
 
-macOS terminals are primarily controlled via AppleScript. iTerm2, for example, has a comprehensive AppleScript API, which is why it has the best support. Ghostty has _no_ AppleScript API at all, so `automate-terminal` uses the `SystemEvents` API to "click" its menu items, and we have no way of knowing which Ghostty tab is in a particular working directory. VSCode also has no AppleScript API, but it does have its `code <path>` command to open or switch to a specific window.
+Ghostty 1.3 and later on macOS support [native AppleScript automation](https://ghostty.org/docs/features/applescript). Allow Automation access when macOS asks. The Go backend uses the working directory reported by each terminal to find existing panes. Ghostty 1.4 and later also supply `GHOSTTY_SURFACE_ID` for targeting the calling pane. Earlier versions use the focused pane for active-session commands.
+
+[Rex](https://www.superlogical.com/rex/docs/reference/cli) sets `REX_BLOCK` in each terminal. With `rex` on PATH, both tab and window requests create a Rex window (a tab in the current session). Commands go to the newly created block. Rex does not reuse existing tabs by directory. A nested tmux takes priority.
 
 **tmux** uses its native CLI commands (`tmux list-panes`, `tmux select-window`, `tmux send-keys`, etc.) and works identically across all platforms where tmux is available.
 
@@ -202,7 +205,7 @@ automate-terminal run-in-active-session "cd /tmp && ls -la"
 On failure, JSON output includes `"success": false` and an `"error"` field with a specific reason. For example, a missing accessibility permission on macOS produces:
 
 ```json
-{"success": false, "error": "Ghostty failed to create tab (missing accessibility permissions? grant accessibility permissions to the calling application in System Settings -> Privacy & Security -> Accessibility)", "terminal": "Ghostty"}
+{"success": false, "error": "Ghostty tab failed (requires Ghostty 1.3+ and macOS Automation permission): osascript failed", "terminal": "Ghostty"}
 ```
 
 Error messages include actionable remediation hints where possible (e.g. missing CLI tools, missing permissions, missing Kitty remote control config).

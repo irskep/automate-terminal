@@ -6,6 +6,9 @@
 
 ### Added
 
+- Rex support for opening tabs and running commands in specific panes.
+- Native Ghostty 1.3+ AppleScript support on macOS, including session discovery and switching by directory.
+
 - Pre-built static binaries for darwin/arm64, linux/amd64, and linux/arm64.
   No runtime dependencies.
 
