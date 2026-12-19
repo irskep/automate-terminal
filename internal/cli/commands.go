@@ -49,7 +49,7 @@ func cmdCheck(args []string, version string) int {
 			"error":                     fmt.Sprintf("Terminal '%s' is not supported", termProgram),
 		}
 		text := fmt.Sprintf("Error: Terminal '%s' is not supported\n"+
-			"Supported terminals: iTerm2, Terminal.app, Ghostty, Guake, tmux, WezTerm, Kitty, VSCode, Cursor",
+			"Supported terminals: iTerm2, Terminal.app, Ghostty, Rex, Guake, tmux, WezTerm, Kitty, VSCode, Cursor",
 			termProgram)
 		Output(*output, data, text)
 		return 1

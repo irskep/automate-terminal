@@ -1,13 +1,18 @@
 package terminal
 
 import (
+	_ "embed"
 	"fmt"
+	"os"
+	"strings"
 
 	"github.com/irskep/automate-terminal/exec"
 )
 
-// Ghostty implements Terminal for Ghostty on macOS.
-// Ghostty has no AppleScript API; everything goes through System Events keyboard simulation.
+//go:embed ghostty.applescript
+var ghosttyScript string
+
+// Ghostty uses the native macOS scripting dictionary introduced in 1.3.
 type Ghostty struct {
 	Base
 	AppleScript *exec.AppleScript
@@ -15,81 +20,98 @@ type Ghostty struct {
 }
 
 func (g *Ghostty) DisplayName() string { return "Ghostty" }
-
-func (g *Ghostty) Detect(termProgram string) bool {
-	return termProgram == "ghostty" && g.AppleScript.Available()
+func (g *Ghostty) Detect(program string) bool {
+	return program == "ghostty" && g.AppleScript.Available()
 }
 
 func (g *Ghostty) GetCapabilities() Capabilities {
 	return Capabilities{
-		CanCreateTabs:             true,
-		CanCreateWindows:          true,
-		CanListSessions:           false,
-		CanSwitchToSession:        false,
-		CanDetectSessionID:        false,
-		CanDetectWorkingDirectory: false,
-		CanPasteCommands:          true,
-		CanRunInActiveSession:     true,
+		CanCreateTabs: true, CanCreateWindows: true, CanListSessions: true,
+		CanSwitchToSession: true, CanDetectSessionID: true, CanDetectWorkingDirectory: true,
+		CanPasteCommands: true, CanRunInActiveSession: true,
 	}
 }
 
-func (g *Ghostty) OpenNewTab(dir string, pasteScript *string) error {
-	commands := "cd " + shellQuote(dir)
-	if pasteScript != nil {
-		commands += "; " + *pasteScript
+// Keep paths and shell input separate from the AppleScript source.
+func ghosttyArgs(op, target string, script *string) []string {
+	input := ""
+	if script != nil {
+		input = *script
 	}
+	return []string{"osascript", "-e", ghosttyScript, op, target, input}
+}
 
-	if err := g.AppleScript.Execute(`
-tell application "Ghostty"
-    activate
-    tell application "System Events"
-        tell process "Ghostty"
-            keystroke "t" using command down
-            delay 0.3
-            keystroke "` + exec.Escape(commands) + `"
-            key code 36 -- Return
-        end tell
-    end tell
-end tell`); err != nil {
-		return fmt.Errorf("Ghostty failed to create tab (missing accessibility permissions? grant accessibility permissions to the calling application in System Settings -> Privacy & Security -> Accessibility): %w", err)
+func (g *Ghostty) run(op, target string, script *string) error {
+	if err := g.Runner.RunMutating(ghosttyArgs(op, target, script)); err != nil {
+		return fmt.Errorf("Ghostty %s failed (requires Ghostty 1.3+ and macOS Automation permission): %w", op, err)
 	}
 	return nil
 }
 
-func (g *Ghostty) OpenNewWindow(dir string, pasteScript *string) error {
-	commands := "cd " + shellQuote(dir)
-	if pasteScript != nil {
-		commands += "; " + *pasteScript
-	}
+func (g *Ghostty) OpenNewTab(dir string, script *string) error {
+	return g.run("tab", dir, script)
+}
 
-	if err := g.AppleScript.Execute(`
-tell application "Ghostty"
-    activate
-    tell application "System Events"
-        tell process "Ghostty"
-            keystroke "n" using command down
-            delay 0.3
-            keystroke "` + exec.Escape(commands) + `"
-            key code 36 -- Return
-        end tell
-    end tell
-end tell`); err != nil {
-		return fmt.Errorf("Ghostty failed to create window (missing accessibility permissions? grant accessibility permissions to the calling application in System Settings -> Privacy & Security -> Accessibility): %w", err)
-	}
-	return nil
+func (g *Ghostty) OpenNewWindow(dir string, script *string) error {
+	return g.run("window", dir, script)
 }
 
 func (g *Ghostty) RunInActiveSession(command string) error {
-	if err := g.AppleScript.Execute(`
-tell application "System Events"
-    tell process "Ghostty"
-        keystroke "` + exec.Escape(command) + `"
-        key code 36
-    end tell
-end tell`); err != nil {
-		return fmt.Errorf("Ghostty failed to send command (missing accessibility permissions? grant accessibility permissions to the calling application in System Settings -> Privacy & Security -> Accessibility): %w", err)
+	return g.run("input", os.Getenv("GHOSTTY_SURFACE_ID"), &command)
+}
+
+func (g *Ghostty) GetCurrentSessionID() *string {
+	if id := os.Getenv("GHOSTTY_SURFACE_ID"); id != "" {
+		return &id
 	}
-	return nil
+	id, ok := g.Runner.RunOutput(ghosttyArgs("current", "", nil))
+	if !ok || id == "" {
+		return nil
+	}
+	return &id
+}
+
+func (g *Ghostty) ListSessions() []Session {
+	output, ok := g.Runner.RunOutput(ghosttyArgs("list", "", nil))
+	if !ok {
+		return nil
+	}
+	var sessions []Session
+	for line := range strings.SplitSeq(output, "\n") {
+		id, dir, _ := strings.Cut(line, "\t")
+		if id != "" {
+			sessions = append(sessions, Session{SessionID: id, WorkingDirectory: dir})
+		}
+	}
+	return sessions
+}
+
+func (g *Ghostty) SessionExists(id string) bool {
+	for _, s := range g.ListSessions() {
+		if s.SessionID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *Ghostty) FindSessionByWorkingDirectory(dir string, subdirs bool) *string {
+	return findSessionByDir(g.ListSessions(), dir, subdirs)
+}
+
+func (g *Ghostty) SwitchToSession(id string, script *string) error {
+	if id == "" {
+		return fmt.Errorf("missing Ghostty terminal ID")
+	}
+	return g.run("focus", id, script)
+}
+
+func (g *Ghostty) SwitchToSessionByWorkingDirectory(dir string, script *string) error {
+	id := g.FindSessionByWorkingDirectory(dir, false)
+	if id == nil {
+		return fmt.Errorf("no Ghostty terminal in %q", dir)
+	}
+	return g.SwitchToSession(*id, script)
 }
 
 var _ Terminal = (*Ghostty)(nil)
